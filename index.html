@@ -374,14 +374,20 @@
         // --- 3.5 UPGRADE POOL DEFINITIONS ---
         const UPGRADE_POOL = {
             knife: {
-                id: 'knife',
-                icon: '🗡️',
-                name: 'มีดบินสังหาร (Throwing Knife)',
-                maxLevel: 8,
-                desc: (lvl) => lvl === 0
-                    ? 'ปามีดบินโจมตีศัตรูที่อยู่ใกล้ที่สุดอย่างรวดเร็ว'
-                    : `เพิ่มจำนวนมีดบินและลดคูลดาวน์การโจมตี (Lv.${lvl + 1})`
-            },
+               id: 'knife',
+               icon: '🗡️',
+               name: 'มีดบินสังหาร (Throwing Knife)',
+               maxLevel: 9, // <-- ปรับเป็น 9 เพื่อให้ชิ่งได้ 3 ขั้น (Lv.3, 6, 9)
+               desc: (lvl) => {
+                   const nextLvl = lvl + 1;
+                   if (lvl === 0) return 'ปามีดบินโจมตีศัตรูที่อยู่ใกล้ที่สุดอย่างรวดเร็ว';
+                   if (nextLvl % 3 === 0) {
+                       const chains = (nextLvl / 3) * 2;
+                       return `ปลดล็อกพลังชิ่ง! มีดบินจะชิ่งใส่ศัตรูใกล้เคียงได้สูงสุด ${chains} ตัว (Lv.${nextLvl})`;
+                   }
+                   return `เพิ่มจำนวนมีดบินและลดคูลดาวน์การโจมตี (Lv.${nextLvl})`;
+               }
+           },
             garlic: {
                 id: 'garlic',
                 icon: '🧄',
@@ -911,6 +917,7 @@
                     const count = knife.level >= 6 ? 3 : (knife.level >= 3 ? 2 : 1);
                     const damage = 18 + (knife.level - 1) * 7;
                     const baseAngle = Math.atan2(dirY, dirX);
+                    const chains = Math.floor(knife.level / 3) * 2;
 
                     for (let i = 0; i < count; i++) {
                         const spread = (i - (count - 1) / 2) * 0.14;
@@ -921,6 +928,8 @@
                             vx: Math.cos(angle) * 520,
                             vy: Math.sin(angle) * 520,
                             damage,
+                            chainsLeft: chains,
+                            pierce: chains > 0 ? 1 : (knife.level >= 5 ? 2 : 1),
                             pierce: knife.level >= 5 ? 2 : 1,
                             hitSet: new Set(),
                             life: 1.4
@@ -1020,6 +1029,30 @@
                     if (!p.hitSet.has(e) && Math.hypot(e.x - p.x, e.y - p.y) <= e.radius + 10) {
                         p.hitSet.add(e);
                         damageEnemy(e, p.damage, p.x - p.vx * 0.05, p.y - p.vy * 0.05, 70);
+                        if (p.chainsLeft > 0) {
+                           let nextTarget = null;
+                           let minDist = 260;
+                           for (const candidate of enemies) {
+                               if (!candidate.dead && !p.hitSet.has(candidate)) {
+                                   const d = Math.hypot(candidate.x - p.x, candidate.y - p.y);
+                                   if (d < minDist) {
+                                       minDist = d;
+                                       nextTarget = candidate;
+                                   }
+                               }
+                           }
+        
+                           if (nextTarget) {
+                               p.chainsLeft--;
+                               const speed = Math.hypot(p.vx, p.vy);
+                               const chainAngle = Math.atan2(nextTarget.y - p.y, nextTarget.x - p.x);
+                               p.vx = Math.cos(chainAngle) * speed;
+                               p.vy = Math.sin(chainAngle) * speed;
+                               p.life = Math.max(p.life, 0.75);
+                               spawnParticles(p.x, p.y, '#38bdf8', 5);
+                               break;
+                           }
+                       }
                         p.pierce--;
                         if (p.pierce <= 0) {
                             p.life = 0;
