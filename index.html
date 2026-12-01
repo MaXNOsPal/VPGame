@@ -474,7 +474,7 @@
                 hp: 100,
                 maxHp: 100,
                 xp: 0,
-                nextXp: 80,
+                nextXp: 40,
                 level: 1,
                 pickupRadius: 75,
                 invulnTimer: 0,
@@ -1099,7 +1099,7 @@
                     if (player.xp >= player.nextXp) {
                         player.xp -= player.nextXp;
                         player.level++;
-                        player.nextXp = Math.round(player.nextXp * 1.32 + 25);
+                        player.nextXp = Math.round(player.nextXp * 1.1 + 25);
                         updateHUD();
                         triggerLevelUp();
                         return;
