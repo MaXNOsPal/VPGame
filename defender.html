@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ARCANE CITADEL - ยืนหยัดกลางวงเวทป้องกันฐาน</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #070b14;
+            font-family: 'Kanit', sans-serif;
+            color: #f3f4f6;
+        }
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .upgrade-card {
+            background: linear-gradient(145deg, #0f172a 0%, #090d16 100%);
+            border: 2px solid #1e3a8a;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.85), inset 0 0 15px rgba(56, 189, 248, 0.15);
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .upgrade-card:hover, .upgrade-card:active {
+            transform: translateY(-6px) scale(1.02);
+            border-color: #38bdf8;
+            box-shadow: 0 15px 30px rgba(56, 189, 248, 0.35), inset 0 0 20px rgba(56, 189, 248, 0.25);
+        }
+        .btn-arcane {
+            background: linear-gradient(180deg, #0284c7 0%, #1e3a8a 100%);
+            border: 2px solid #7dd3fc;
+            box-shadow: 0 4px 15px rgba(2, 132, 199, 0.5);
+            transition: all 0.15s ease;
+        }
+        .btn-arcane:hover {
+            filter: brightness(1.15);
+            transform: scale(1.03);
+        }
+        .btn-arcane:active {
+            transform: scale(0.97);
+        }
+    </style>
+</head>
+<body class="relative">
+
+    <!-- Game Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Top HUD -->
+    <div id="hud" class="hidden fixed top-0 left-0 w-full pointer-events-none z-10 flex flex-col">
+        <!-- XP / Mana Bar -->
+        <div class="w-full h-4 bg-slate-950 border-b-2 border-cyan-900/80 relative shadow-md">
+            <div id="xpBarFill" class="h-full bg-gradient-to-r from-blue-600 via-cyan-400 to-emerald-300 transition-all duration-150" style="width: 0%;"></div>
+            <div class="absolute inset-0 flex items-center justify-between px-3 text-[11px] font-bold tracking-wider text-white drop-shadow">
+                <span id="levelDisplay">LV. 1</span>
+                <span id="xpText">0 / 60 MANA</span>
+            </div>
+        </div>
+
+        <!-- Status Bar -->
+        <div class="flex justify-between items-start px-3 sm:px-5 pt-2.5 gap-2">
+            <!-- Left: Citadel HP & Shield -->
+            <div class="bg-slate-900/85 backdrop-blur-sm border border-cyan-800/70 rounded-xl px-3 py-2 shadow-lg min-w-[140px] sm:min-w-[180px]">
+                <div class="flex justify-between text-xs font-bold mb-1">
+                    <span class="text-cyan-300">🛡️ พลังวงเวท</span>
+                    <span id="hpText" class="text-white">100 / 100</span>
+                </div>
+                <div class="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                    <div id="hpBarFill" class="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-150" style="width: 100%;"></div>
+                </div>
+                <div id="skillBadges" class="flex flex-wrap gap-1 mt-2"></div>
+            </div>
+
+            <!-- Center: Wave & Timer -->
+            <div class="flex flex-col items-center bg-slate-900/85 backdrop-blur-sm px-4 py-1.5 rounded-xl border border-slate-700 shadow-lg">
+                <div class="text-xs font-bold text-cyan-400 tracking-wider uppercase">WAVE <span id="waveDisplay">1</span></div>
+                <div id="timerDisplay" class="text-lg sm:text-xl font-black text-white font-mono">00:00</div>
+                <div class="text-[11px] text-slate-400">💀 กำจัด: <strong id="killDisplay" class="text-amber-400">0</strong></div>
+            </div>
+
+            <!-- Right: Controls & Shockwave Skill -->
+            <div class="flex flex-col items-end gap-2 pointer-events-auto">
+                <div class="flex gap-1.5">
+                    <button id="muteBtn" class="p-2 bg-slate-900/85 hover:bg-slate-800 border border-slate-700 rounded-xl text-base shadow-lg cursor-pointer" title="เปิด/ปิดเสียง">🔊</button>
+                    <button id="pauseBtn" class="p-2 bg-slate-900/85 hover:bg-slate-800 border border-slate-700 rounded-xl text-base shadow-lg cursor-pointer" title="หยุดชั่วคราว">⏸️</button>
+                </div>
+                <button id="novaBtn" class="px-3 py-2 bg-amber-600/90 hover:bg-amber-500 border border-amber-300 rounded-xl text-xs font-bold text-white shadow-lg transition cursor-pointer flex items-center gap-1.5">
+                    <span>💥 ระเบิดคลื่นพลัง</span>
+                    <span id="novaCdText" class="bg-black/40 px-1.5 py-0.5 rounded text-[10px]">พร้อม!</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Wave / Boss Banner -->
+    <div id="waveAlert" class="hidden fixed top-28 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+        <div id="waveAlertText" class="bg-cyan-950/90 border-2 border-cyan-400 text-cyan-200 px-6 py-2 rounded-full font-bold text-sm sm:text-base shadow-2xl animate-bounce">
+            🌊 WAVE 2 เริ่มต้นแล้ว!
+        </div>
+    </div>
+
+    <!-- Start Screen Overlay -->
+    <div id="startScreen" class="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4">
+        <div class="max-w-lg w-full bg-gradient-to-b from-slate-900 to-[#090d16] border-2 border-cyan-700/80 rounded-2xl p-6 sm:p-8 text-center shadow-2xl relative">
+            <a href="index.html" class="absolute top-4 left-4 px-3 py-1.5 bg-slate-800/90 hover:bg-slate-700 border border-slate-600 rounded-xl text-xs font-bold text-slate-300 transition no-underline">
+                ← หน้าหลัก
+            </a>
+
+            <div class="text-4xl mb-2 mt-4 sm:mt-0">🧙‍♂️🔮🛡️</div>
+            <h1 class="text-3xl sm:text-4xl font-black text-cyan-400 tracking-wide mb-2 drop-shadow">
+                ARCANE CITADEL
+            </h1>
+            <p class="text-slate-400 text-sm sm:text-base mb-5">
+                ยืนหยัดกลางวงเวท ป้องกันไม่ให้ฝูงมอนสเตอร์ฝ่าแนวป้องกันเข้ามาถึงตัว!
+            </p>
+
+            <div class="bg-black/50 border border-slate-800 rounded-xl p-4 mb-6 text-left text-xs sm:text-sm space-y-2.5 text-slate-300">
+                <div class="font-bold text-cyan-400 mb-1">📜 กติกาการป้องกัน (Hero Tower Defense):</div>
+                <div class="flex items-start gap-2">
+                    <span class="bg-slate-800 px-2 py-0.5 rounded text-cyan-300 font-bold shrink-0">⭕ วงอาณาเขต</span>
+                    <span>ตัวละครจะยิงเวทอัตโนมัติใส่ศัตรูที่เข้ามาในระยะวงเวท (อัปเกรดขยายวงได้!)</span>
+                </div>
+                <div class="flex items-start gap-2">
+                    <span class="bg-slate-800 px-2 py-0.5 rounded text-amber-300 font-bold shrink-0">🖱️ คลิก / แตะ</span>
+                    <span>แตะที่มอนสเตอร์เพื่อ <strong class="text-white">ล็อกเป้าหมาย (Focus)</strong> หรือกดปุ่มระเบิดคลื่นพลังผลักศัตรู</span>
+                </div>
+                <div class="flex items-start gap-2">
+                    <span class="bg-slate-800 px-2 py-0.5 rounded text-emerald-300 font-bold shrink-0">🛡️ แนวป้องกัน</span>
+                    <span>ห้ามให้มอนสเตอร์เดินทะลุเข้ามาชนแกนกลางจนพลังวงเวทหมด</span>
+                </div>
+            </div>
+
+            <button id="startBtn" class="btn-arcane w-full py-3.5 rounded-xl font-bold text-lg sm:text-xl text-white tracking-wider cursor-pointer">
+                เริ่มป้องกันฐาน (Start Defense)
+            </button>
+        </div>
+    </div>
+
+    <!-- Level-Up Upgrade Modal -->
+    <div id="levelUpModal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="max-w-3xl w-full flex flex-col items-center">
+            <div class="text-center mb-4">
+                <span class="inline-block bg-cyan-500/20 border border-cyan-400 text-cyan-300 text-xs font-bold px-3 py-1 rounded-full mb-1">
+                    ARCANE LEVEL UP!
+                </span>
+                <h2 class="text-2xl sm:text-3xl font-black text-white drop-shadow-lg">
+                    เลือกอัปเกรดพลังป้องกัน
+                </h2>
+            </div>
+            <div id="upgradeCardsContainer" class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 w-full"></div>
+        </div>
+    </div>
+
+    <!-- Pause Modal -->
+    <div id="pauseModal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <div class="max-w-sm w-full bg-slate-900 border-2 border-cyan-700 rounded-2xl p-6 text-center shadow-2xl">
+            <h2 class="text-2xl font-bold text-white mb-2">⏸️ หยุดเกมชั่วคราว</h2>
+            <p class="text-slate-400 text-sm mb-6">รวบรวมสมาธิแล้วกลับไปป้องกันวงเวทต่อ!</p>
+            <div class="space-y-3">
+                <button id="resumeBtn" class="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition cursor-pointer">
+                    เล่นต่อ (Resume)
+                </button>
+                <button id="restartFromPauseBtn" class="w-full py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold rounded-xl transition cursor-pointer">
+                    เริ่มใหม่ (Restart)
+                </button>
+                <a href="index.html" class="block w-full py-3 bg-slate-950 hover:bg-slate-800 border border-slate-700 text-slate-400 font-semibold rounded-xl transition no-underline">
+                    🏠 กลับหน้าหลักเลือกเกม
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="gameOverModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md p-4">
+        <div class="max-w-md w-full bg-gradient-to-b from-slate-900 to-slate-950 border-2 border-red-600 rounded-2xl p-6 sm:p-8 text-center shadow-2xl">
+            <div class="text-5xl mb-2">💔</div>
+            <h2 class="text-3xl sm:text-4xl font-black text-red-500 mb-1">แนวป้องกันแตกพ่าย!</h2>
+            <p class="text-slate-400 text-sm mb-6">ฝูงมอนสเตอร์บุกทะลวงเข้ามาถึงแกนกลางได้สำเร็จ...</p>
+
+            <div class="bg-black/60 border border-slate-800 rounded-xl p-4 mb-6 space-y-3">
+                <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+                    <span class="text-slate-400">🌊 ต้านทานได้ถึง:</span>
+                    <span id="finalWave" class="text-xl font-bold text-cyan-400">WAVE 1</span>
+                </div>
+                <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+                    <span class="text-slate-400">⏱️ เวลารอดชีวิต:</span>
+                    <span id="finalTime" class="text-xl font-bold text-amber-400 font-mono">00:00</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-400">💀 กำจัดมอนสเตอร์:</span>
+                    <span id="finalKills" class="text-xl font-bold text-red-400">0</span>
+                </div>
+            </div>
+
+            <button id="playAgainBtn" class="btn-arcane w-full py-3.5 rounded-xl font-bold text-lg text-white cursor-pointer mb-3">
+                ป้องกันอีกครั้ง (Play Again)
+            </button>
+            <a href="index.html" class="block w-full py-3 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl font-semibold text-sm text-slate-300 transition no-underline">
+                🏠 กลับหน้าหลักเลือกเกม
+            </a>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. WEB AUDIO SYNTHESIZER ---
+        class SoundSystem {
+            constructor() { this.ctx = null; this.muted = false; }
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+            }
+            toggleMute() { this.muted = !this.muted; return this.muted; }
+            playTone(freq, type, duration, vol = 0.1, slideFreq = null) {
+                if (this.muted || !this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                    if (slideFreq) osc.frequency.exponentialRampToValueAtTime(slideFreq, this.ctx.currentTime + duration);
+                    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + duration);
+                } catch (e) {}
+            }
+            playBolt() { this.playTone(720, 'sine', 0.09, 0.06, 320); }
+            playHit() { this.playTone(180, 'triangle', 0.06, 0.05, 90); }
+            playKill() { this.playTone(340, 'sine', 0.1, 0.06, 680); }
+            playNova() { this.playTone(160, 'sawtooth', 0.4, 0.14, 45); }
+            playLightning() { this.playTone(1100, 'sawtooth', 0.16, 0.1, 130); }
+            playHurt() { this.playTone(110, 'sawtooth', 0.25, 0.16, 50); }
+            playLevelUp() {
+                if (this.muted || !this.ctx) return;
+                [523.25, 659.25, 783.99, 1046.50].forEach((f, i) => setTimeout(() => this.playTone(f, 'triangle', 0.2, 0.1), i * 75));
+            }
+        }
+        const sound = new SoundSystem();
+
+        // --- 2. CANVAS & GAME STATE ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let width = window.innerWidth, height = window.innerHeight;
+
+        function resizeCanvas() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        const STATES = { START: 0, PLAYING: 1, LEVEL_UP: 2, PAUSED: 3, GAME_OVER: 4 };
+        let gameState = STATES.START;
+
+        let lastTime = 0, elapsedTime = 0, wave = 1, kills = 0, screenShake = 0, spawnTimer = 0;
+        let hero = {}, enemies = [], projectiles = [], particles = [], floatingTexts = [], shockwaves = [], lightningBolts = [];
+        let lockedTarget = null;
+
+        // --- 3. UPGRADE POOL (TD FOCUSED) ---
+        const UPGRADES = {
+            bolt: {
+                id: 'bolt',
+                icon: '🔮',
+                name: 'ศรเวทมนตร์ (Arcane Bolt)',
+                maxLevel: 9,
+                desc: (lvl) => {
+                    const next = lvl + 1;
+                    if (next % 3 === 0) return `ยิงศรเวทเพิ่ม +1 ลูก และเพิ่มความเร็วการร่าย! (Lv.${next})`;
+                    return `เพิ่มพลังโจมตีศรเวทและลดคูลดาวน์การยิง (Lv.${next})`;
+                }
+            },
+            range: {
+                id: 'range',
+                icon: '⭕',
+                name: 'ขยายอาณาเขตวงเวท (Arcane Range)',
+                maxLevel: 8,
+                desc: (lvl) => `ขยายระยะวงเวทยิงศัตรูให้กว้างขึ้น +15% (Lv.${lvl + 1})`
+            },
+            barrier: {
+                id: 'barrier',
+                icon: '🔥',
+                name: 'วงแหวนเพลิงกันชน (Inner Barrier)',
+                maxLevel: 8,
+                desc: (lvl) => lvl === 0 ? 'สร้างวงแหวนไฟรอบตัว เผาและผลักมอนสเตอร์ที่เข้าใกล้ตัว!' : `เพิ่มดาเมจไฟและแรงผลักกระเด็นรอบตัว (Lv.${lvl + 1})`
+            },
+            frost: {
+                id: 'frost',
+                icon: '❄️',
+                name: 'คลื่นเยือกแข็ง (Frost Aura)',
+                maxLevel: 6,
+                desc: (lvl) => lvl === 0 ? 'แช่แข็งอากาศในวงเวท ทำให้มอนสเตอร์ที่เดินเข้ามาช้าลง 25%' : `ลดความเร็วศัตรูในวงเวทเพิ่มอีก +8% (Lv.${lvl + 1})`
+            },
+            chainLightning: {
+                id: 'chainLightning',
+                icon: '⚡',
+                name: 'สายฟ้าพิทักษ์ (Storm Spire)',
+                maxLevel: 8,
+                desc: (lvl) => lvl === 0 ? 'ปล่อยสายฟ้าช็อตศัตรูในวงเวทแบบสุ่มทุกๆ 2.2 วินาที' : `เพิ่มจำนวนสายฟ้าช็อตและพลังทำลาย (Lv.${lvl + 1})`
+            },
+            citadelHp: {
+                id: 'citadelHp',
+                icon: '🛡️',
+                name: 'เสริมแกร่งเกราะวงเวท (Citadel Shield)',
+                maxLevel: 6,
+                desc: (lvl) => `เพิ่มพลังป้องกันสูงสุด +40 และฟื้นฟูพลังวงเวท +40 ทันที (Lv.${lvl + 1})`
+            }
+        };
+
+        function resetGame() {
+            elapsedTime = 0; wave = 1; kills = 0; screenShake = 0; spawnTimer = 0;
+            enemies = []; projectiles = []; particles = []; floatingTexts = []; shockwaves = []; lightningBolts = [];
+            lockedTarget = null;
+
+            const baseRange = Math.min(width, height) * 0.34;
+            hero = {
+                hp: 100,
+                maxHp: 100,
+                xp: 0,
+                nextXp: 60,
+                level: 1,
+                attackRange: Math.max(150, Math.min(250, baseRange)),
+                innerRadius: 56, // ระยะวงชั้นในที่ไม่ให้มอนเข้าถึงตัว
+                novaCooldown: 0,
+                novaMaxCooldown: 12,
+                skills: {
+                    bolt: { level: 1, timer: 0 },
+                    range: { level: 0 },
+                    barrier: { level: 0, timer: 0 },
+                    frost: { level: 0 },
+                    chainLightning: { level: 0, timer: 0 },
+                    citadelHp: { level: 0 }
+                }
+            };
+            updateHUD();
+            updateSkillBadges();
+        }
+
+        // --- 4. INTERACTION (CLICK/TAP TO LOCK TARGET OR SHOCKWAVE) ---
+        function handleCanvasClick(clientX, clientY) {
+            if (gameState !== STATES.PLAYING) return;
+            const cx = width / 2, cy = height / 2;
+
+            // Check if clicked near an enemy to lock target
+            let clickedEnemy = null;
+            let bestDist = 42;
+            for (const e of enemies) {
+                const d = Math.hypot(e.x - clientX, e.y - clientY);
+                if (d < bestDist) {
+                    bestDist = d;
+                    clickedEnemy = e;
+                }
+            }
+
+            if (clickedEnemy) {
+                lockedTarget = clickedEnemy;
+                spawnParticles(clickedEnemy.x, clickedEnemy.y, '#f59e0b', 8);
+                spawnFloatingText(clickedEnemy.x, clickedEnemy.y - 20, '🎯 ล็อกเป้า!', '#fbbf24');
+            } else if (Math.hypot(clientX - cx, clientY - cy) <= hero.innerRadius + 15) {
+                triggerNovaBlast();
+            }
+        }
+
+        canvas.addEventListener('mousedown', (e) => handleCanvasClick(e.clientX, e.clientY));
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) handleCanvasClick(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+
+        function triggerNovaBlast() {
+            if (hero.novaCooldown > 0 || gameState !== STATES.PLAYING) return;
+            hero.novaCooldown = hero.novaMaxCooldown;
+            sound.playNova();
+            screenShake = 10;
+
+            const blastRange = hero.attackRange * 1.15;
+            shockwaves.push({ radius: hero.innerRadius, maxRadius: blastRange, life: 0.45, color: '#f59e0b' });
+
+            const cx = width / 2, cy = height / 2;
+            for (const e of enemies) {
+                const dx = e.x - cx, dy = e.y - cy;
+                const dist = Math.hypot(dx, dy);
+                if (dist <= blastRange && dist > 0) {
+                    const pushForce = e.isBoss ? 85 : 210;
+                    e.knockbackX = (dx / dist) * pushForce;
+                    e.knockbackY = (dy / dist) * pushForce;
+                    damageEnemy(e, 25 + hero.level * 5);
+                }
+            }
+            spawnFloatingText(cx, cy - 55, '💥 คลื่นพลังผลักศัตรู!', '#fbbf24');
+        }
+
+        document.getElementById('novaBtn').addEventListener('click', triggerNovaBlast);
+
+        // --- 5. LEVEL UP SYSTEM ---
+        function triggerLevelUp() {
+            gameState = STATES.LEVEL_UP;
+            sound.playLevelUp();
+
+            const available = Object.values(UPGRADES).filter((u) => hero.skills[u.id].level < u.maxLevel);
+            const choices = available.sort(() => Math.random() - 0.5).slice(0, 3);
+            const container = document.getElementById('upgradeCardsContainer');
+            container.innerHTML = '';
+
+            if (choices.length === 0) {
+                const card = document.createElement('div');
+                card.className = 'upgrade-card rounded-2xl p-5 cursor-pointer text-center col-span-full max-w-md mx-auto';
+                card.innerHTML = `<div class="text-4xl mb-2">✨</div><h3 class="text-lg font-bold text-cyan-400 mb-1">ฟื้นฟูวงเวทเต็มพิกัด</h3><p class="text-xs text-slate-300">ฟื้นฟูพลังป้องกัน +50 ทันที</p>`;
+                card.onclick = () => { hero.hp = Math.min(hero.maxHp, hero.hp + 50); closeLevelUp(); };
+                container.appendChild(card);
+            } else {
+                choices.forEach((item) => {
+                    const lvl = hero.skills[item.id].level;
+                    const card = document.createElement('div');
+                    card.className = 'upgrade-card rounded-2xl p-5 cursor-pointer flex flex-col items-center text-center';
+                    card.innerHTML = `
+                        <div class="text-4xl mb-2">${item.icon}</div>
+                        <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-cyan-900/70 text-cyan-200 border border-cyan-500/40 mb-2">
+                            ${lvl === 0 ? 'สกิลใหม่!' : `LV.${lvl} ➔ LV.${lvl + 1}`}
+                        </span>
+                        <h3 class="text-base sm:text-lg font-bold text-amber-400 mb-1.5">${item.name}</h3>
+                        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">${item.desc(lvl)}</p>
+                    `;
+                    card.onclick = () => {
+                        hero.skills[item.id].level++;
+                        if (item.id === 'range') hero.attackRange *= 1.15;
+                        if (item.id === 'citadelHp') {
+                            hero.maxHp += 40;
+                            hero.hp = Math.min(hero.maxHp, hero.hp + 40);
+                        }
+                        closeLevelUp();
+                    };
+                    container.appendChild(card);
+                });
+            }
+            document.getElementById('levelUpModal').classList.remove('hidden');
+        }
+
+        function closeLevelUp() {
+            document.getElementById('levelUpModal').classList.add('hidden');
+            updateSkillBadges();
+            updateHUD();
+            gameState = STATES.PLAYING;
+            lastTime = performance.now();
+        }
+
+        // --- 6. COMBAT & ENEMY SPAWNING ---
+        function spawnFloatingText(x, y, text, color = '#ffffff') {
+            floatingTexts.push({ x, y, text, color, life: 0.65 });
+        }
+
+        function spawnParticles(x, y, color, count = 6) {
+            for (let i = 0; i < count; i++) {
+                const a = Math.random() * Math.PI * 2;
+                const spd = 40 + Math.random() * 110;
+                particles.push({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, color, size: 3 + Math.random() * 3, life: 0.35 + Math.random() * 0.2 });
+            }
+        }
+
+        function spawnEnemy(isBoss = false) {
+            const cx = width / 2, cy = height / 2;
+            const angle = Math.random() * Math.PI * 2;
+            const spawnRadius = Math.hypot(width / 2, height / 2) + 45;
+            const sx = cx + Math.cos(angle) * spawnRadius;
+            const sy = cy + Math.sin(angle) * spawnRadius;
+
+            const hpMult = 1 + (wave - 1) * 0.32;
+
+            if (isBoss) {
+                enemies.push({
+                    type: 'boss',
+                    isBoss: true,
+                    x: sx, y: sy,
+                    radius: 28,
+                    hp: Math.round(450 * hpMult),
+                    maxHp: Math.round(450 * hpMult),
+                    speed: 32,
+                    damage: 30,
+                    xpValue: 90,
+                    hitFlash: 0,
+                    knockbackX: 0, knockbackY: 0
+                });
+                return;
+            }
+
+            const r = Math.random();
+            if (wave >= 3 && r < 0.28) {
+                // Armored Golem (Slow, Tanky)
+                enemies.push({
+                    type: 'golem', isBoss: false, x: sx, y: sy, radius: 17,
+                    hp: Math.round(65 * hpMult), maxHp: Math.round(65 * hpMult),
+                    speed: 36 + Math.min(18, wave * 1.5), damage: 18, xpValue: 22,
+                    hitFlash: 0, knockbackX: 0, knockbackY: 0
+                });
+            } else if (wave >= 2 && r < 0.58) {
+                // Shadow Hound (Fast, Low HP)
+                enemies.push({
+                    type: 'hound', isBoss: false, x: sx, y: sy, radius: 12,
+                    hp: Math.round(20 * hpMult), maxHp: Math.round(20 * hpMult),
+                    speed: 78 + Math.min(35, wave * 3), damage: 10, xpValue: 14,
+                    hitFlash: 0, knockbackX: 0, knockbackY: 0
+                });
+            } else {
+                // Goblin / Imp (Balanced)
+                enemies.push({
+                    type: 'imp', isBoss: false, x: sx, y: sy, radius: 14,
+                    hp: Math.round(32 * hpMult), maxHp: Math.round(32 * hpMult),
+                    speed: 52 + Math.min(25, wave * 2), damage: 12, xpValue: 12,
+                    hitFlash: 0, knockbackX: 0, knockbackY: 0
+                });
+            }
+        }
+
+        function damageEnemy(e, amount) {
+            e.hp -= amount;
+            e.hitFlash = 0.08;
+            sound.playHit();
+            spawnFloatingText(e.x, e.y - 14, Math.round(amount).toString(), '#bae6fd');
+
+            if (e.hp <= 0 && !e.dead) {
+                e.dead = true;
+                kills++;
+                sound.playKill();
+                if (lockedTarget === e) lockedTarget = null;
+                spawnParticles(e.x, e.y, e.isBoss ? '#f59e0b' : '#38bdf8', e.isBoss ? 22 : 8);
+
+                // Gain Mana / XP directly
+                hero.xp += e.xpValue;
+                if (hero.xp >= hero.nextXp) {
+                    hero.xp -= hero.nextXp;
+                    hero.level++;
+                    hero.nextXp = Math.round(hero.nextXp * 1.28 + 20);
+                    updateHUD();
+                    triggerLevelUp();
+                }
+            }
+        }
+
+        // --- 7. UPDATE LOOP ---
+        function update(dt) {
+            elapsedTime += dt;
+            if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 25);
+            if (hero.novaCooldown > 0) hero.novaCooldown = Math.max(0, hero.novaCooldown - dt);
+
+            const cx = width / 2, cy = height / 2;
+
+            // Wave Progression every 25 seconds
+            const newWave = Math.floor(elapsedTime / 25) + 1;
+            if (newWave > wave) {
+                wave = newWave;
+                const alertEl = document.getElementById('waveAlert');
+                const alertText = document.getElementById('waveAlertText');
+                if (wave % 2 === 0) {
+                    spawnEnemy(true);
+                    alertText.textContent = `⚠️ WAVE ${wave} - บอสจอมทัพบุกเข้ามาแล้ว!`;
+                    alertText.className = 'bg-red-950/90 border-2 border-red-500 text-red-200 px-6 py-2 rounded-full font-bold text-sm sm:text-base shadow-2xl animate-bounce';
+                } else {
+                    alertText.textContent = `🌊 WAVE ${wave} - ฝูงมอนสเตอร์ทวีความรุนแรง!`;
+                    alertText.className = 'bg-cyan-950/90 border-2 border-cyan-400 text-cyan-200 px-6 py-2 rounded-full font-bold text-sm sm:text-base shadow-2xl animate-bounce';
+                }
+                alertEl.classList.remove('hidden');
+                setTimeout(() => alertEl.classList.add('hidden'), 3500);
+            }
+
+            // Spawn Enemies
+            const interval = Math.max(0.28, 1.15 - wave * 0.08);
+            spawnTimer -= dt;
+            if (spawnTimer <= 0 && enemies.length < 140) {
+                spawnTimer = interval;
+                const count = wave >= 5 ? 3 : (wave >= 3 ? 2 : 1);
+                for (let i = 0; i < count; i++) spawnEnemy(false);
+            }
+
+            // Skill 1: Auto Arcane Bolt (Targets enemies inside attackRange)
+            const bolt = hero.skills.bolt;
+            bolt.timer -= dt;
+            const boltCd = Math.max(0.1, 0.5 - (bolt.level - 1) * 0.06);
+            if (bolt.timer <= 0) {
+                // Find enemies inside the outer ring
+                const inRangeEnemies = enemies.filter((e) => !e.dead && Math.hypot(e.x - cx, e.y - cy) <= hero.attackRange + e.radius);
+                if (inRangeEnemies.length > 0) {
+                    bolt.timer = boltCd;
+                    // Sort by closest to center, prioritizing lockedTarget
+                    inRangeEnemies.sort((a, b) => {
+                        if (a === lockedTarget) return -1;
+                        if (b === lockedTarget) return 1;
+                        return Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy);
+                    });
+
+                    const projectileCount = 1 + Math.floor(bolt.level / 3);
+                    const dmg = 16 + (bolt.level - 1) * 6;
+
+                    for (let i = 0; i < projectileCount; i++) {
+                        const target = inRangeEnemies[i % inRangeEnemies.length];
+                        const angle = Math.atan2(target.y - cy, target.x - cx) + (i > 0 ? (Math.random() - 0.5) * 0.18 : 0);
+                        projectiles.push({
+                            x: cx, y: cy,
+                            vx: Math.cos(angle) * 540,
+                            vy: Math.sin(angle) * 540,
+                            damage: dmg,
+                            life: 1.2
+                        });
+                    }
+                    sound.playBolt();
+                }
+            }
+
+            // Skill 2: Inner Fire Barrier (Burns & knocks back enemies near inner circle)
+            const barrier = hero.skills.barrier;
+            if (barrier.level > 0) {
+                barrier.timer -= dt;
+                if (barrier.timer <= 0) {
+                    barrier.timer = 0.55;
+                    const barrierRange = hero.innerRadius + 38 + barrier.level * 4;
+                    const dmg = 10 + barrier.level * 6;
+                    for (const e of enemies) {
+                        const dx = e.x - cx, dy = e.y - cy, d = Math.hypot(dx, dy);
+                        if (!e.dead && d <= barrierRange + e.radius && d > 0) {
+                            e.knockbackX = (dx / d) * (95 + barrier.level * 12);
+                            e.knockbackY = (dy / d) * (95 + barrier.level * 12);
+                            damageEnemy(e, dmg);
+                        }
+                    }
+                }
+            }
+
+            // Skill 3: Chain Lightning Spire
+            const storm = hero.skills.chainLightning;
+            if (storm.level > 0) {
+                storm.timer -= dt;
+                const cd = Math.max(1.0, 2.2 - (storm.level - 1) * 0.15);
+                if (storm.timer <= 0) {
+                    const inRange = enemies.filter((e) => !e.dead && Math.hypot(e.x - cx, e.y - cy) <= hero.attackRange);
+                    if (inRange.length > 0) {
+                        storm.timer = cd;
+                        sound.playLightning();
+                        const strikes = 1 + Math.floor(storm.level / 2);
+                        const dmg = 28 + (storm.level - 1) * 12;
+                        for (let s = 0; s < strikes; s++) {
+                            const t = inRange[Math.floor(Math.random() * inRange.length)];
+                            lightningBolts.push({ x1: cx, y1: cy - 20, x2: t.x, y2: t.y, life: 0.25 });
+                            damageEnemy(t, dmg);
+                            spawnParticles(t.x, t.y, '#38bdf8', 8);
+                        }
+                    }
+                }
+            }
+
+            // Update Projectiles
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                const p = projectiles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.life -= dt;
+
+                for (const e of enemies) {
+                    if (!e.dead && Math.hypot(e.x - p.x, e.y - p.y) <= e.radius + 9) {
+                        damageEnemy(e, p.damage);
+                        const d = Math.hypot(p.vx, p.vy);
+                        if (d > 0 && !e.isBoss) {
+                            e.knockbackX += (p.vx / d) * 35;
+                            e.knockbackY += (p.vy / d) * 35;
+                        }
+                        p.life = 0;
+                        break;
+                    }
+                }
+                if (p.life <= 0) projectiles.splice(i, 1);
+            }
+
+            // Update Enemies
+            const frostSlow = hero.skills.frost.level > 0 ? Math.min(0.65, 0.25 + (hero.skills.frost.level - 1) * 0.08) : 0;
+
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+                if (e.dead) { enemies.splice(i, 1); continue; }
+                if (e.hitFlash > 0) e.hitFlash -= dt;
+
+                const dx = cx - e.x, dy = cy - e.y;
+                const dist = Math.hypot(dx, dy);
+
+                // Slow down if inside Frost Aura
+                const inRange = dist <= hero.attackRange;
+                const speedMult = (inRange && frostSlow > 0) ? (1 - frostSlow) : 1;
+
+                if (dist > 0) {
+                    e.x += (dx / dist) * e.speed * speedMult * dt;
+                    e.y += (dy / dist) * e.speed * speedMult * dt;
+                }
+
+                // Apply Knockback
+                e.x += e.knockbackX * dt;
+                e.y += e.knockbackY * dt;
+                e.knockbackX *= Math.pow(0.04, dt);
+                e.knockbackY *= Math.pow(0.04, dt);
+
+                // Check if Enemy Breaches Inner Sanctuary Circle!
+                if (dist <= hero.innerRadius + e.radius * 0.6) {
+                    hero.hp -= e.damage;
+                    screenShake = 11;
+                    sound.playHurt();
+                    spawnParticles(e.x, e.y, '#ef4444', 12);
+                    spawnFloatingText(cx, cy - 45, `-${e.damage} แนวป้องกันถูกเจาะ!`, '#ef4444');
+
+                    if (e.isBoss) {
+                        // Boss bounces back instead of dying on impact
+                        e.knockbackX = -(dx / dist) * 260;
+                        e.knockbackY = -(dy / dist) * 260;
+                    } else {
+                        if (lockedTarget === e) lockedTarget = null;
+                        enemies.splice(i, 1);
+                    }
+
+                    if (hero.hp <= 0) {
+                        hero.hp = 0;
+                        updateHUD();
+                        triggerGameOver();
+                        return;
+                    }
+                }
+            }
+
+            // Update Visual Effects
+            for (let i = shockwaves.length - 1; i >= 0; i--) {
+                const sw = shockwaves[i];
+                sw.life -= dt;
+                sw.radius += (sw.maxRadius - sw.radius) * Math.min(1, dt * 10);
+                if (sw.life <= 0) shockwaves.splice(i, 1);
+            }
+            for (let i = lightningBolts.length - 1; i >= 0; i--) {
+                lightningBolts[i].life -= dt;
+                if (lightningBolts[i].life <= 0) lightningBolts.splice(i, 1);
+            }
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const pt = particles[i];
+                pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.life -= dt;
+                if (pt.life <= 0) particles.splice(i, 1);
+            }
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y -= 36 * dt; ft.life -= dt;
+                if (ft.life <= 0) floatingTexts.splice(i, 1);
+            }
+
+            updateHUD();
+        }
+
+        // --- 8. RENDERING ---
+        function draw() {
+            const shakeX = screenShake > 0 ? (Math.random() - 0.5) * screenShake * 2 : 0;
+            const shakeY = screenShake > 0 ? (Math.random() - 0.5) * screenShake * 2 : 0;
+            const cx = width / 2 + shakeX;
+            const cy = height / 2 + shakeY;
+
+            // Dark Arcane Stone Floor
+            ctx.fillStyle = '#070b14';
+            ctx.fillRect(0, 0, width, height);
+
+            // Subtle Radial Grid Lines
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.05)';
+            ctx.lineWidth = 1;
+            for (let r = 120; r < Math.max(width, height); r += 110) {
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // 1. OUTER ATTACK RANGE CIRCLE (ระยะยิงเวทอัตโนมัติ)
+            ctx.save();
+            const rangeGrad = ctx.createRadialGradient(cx, cy, hero.innerRadius, cx, cy, hero.attackRange);
+            if (hero.skills.frost.level > 0) {
+                rangeGrad.addColorStop(0, 'rgba(56, 189, 248, 0.06)');
+                rangeGrad.addColorStop(1, 'rgba(125, 211, 252, 0.16)');
+            } else {
+                rangeGrad.addColorStop(0, 'rgba(14, 165, 233, 0.03)');
+                rangeGrad.addColorStop(1, 'rgba(56, 189, 248, 0.12)');
+            }
+            ctx.fillStyle = rangeGrad;
+            ctx.beginPath();
+            ctx.arc(cx, cy, hero.attackRange, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Rotating Dashed Rune Ring at Outer Range
+            ctx.translate(cx, cy);
+            ctx.rotate(elapsedTime * 0.18);
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([14, 10]);
+            ctx.beginPath();
+            ctx.arc(0, 0, hero.attackRange, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+
+            // 2. INNER BARRIER FIRE RING (ถ้าอัปเกรดวงแหวนไฟ)
+            if (hero.skills.barrier.level > 0) {
+                const bRadius = hero.innerRadius + 38 + hero.skills.barrier.level * 4;
+                ctx.save();
+                ctx.strokeStyle = 'rgba(249, 115, 22, 0.45)';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(cx, cy, bRadius + Math.sin(elapsedTime * 8) * 3, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 3. INNER SANCTUARY CIRCLE (วงเขตห้ามมอนสเตอร์เข้าถึงตัว!)
+            ctx.save();
+            const pulse = 1 + Math.sin(elapsedTime * 4) * 0.03;
+            const innerGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, hero.innerRadius * pulse);
+            innerGrad.addColorStop(0, 'rgba(16, 185, 129, 0.25)');
+            innerGrad.addColorStop(0.8, 'rgba(6, 182, 212, 0.18)');
+            innerGrad.addColorStop(1, 'rgba(239, 68, 68, 0.35)');
+            ctx.fillStyle = innerGrad;
+            ctx.beginPath();
+            ctx.arc(cx, cy, hero.innerRadius * pulse, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(cx, cy, hero.innerRadius, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+
+            // 4. CENTER HERO (ตัวละครผู้เล่นยืนอยู่ตรงกลาง)
+            ctx.save();
+            ctx.translate(cx, cy);
+            // Shadow
+            ctx.fillStyle = 'rgba(0,0,0,0.5)';
+            ctx.beginPath();
+            ctx.ellipse(0, 14, 16, 8, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // Wizard Robe
+            ctx.fillStyle = '#1d4ed8';
+            ctx.beginPath();
+            ctx.moveTo(-14, 12);
+            ctx.lineTo(-8, -14);
+            ctx.lineTo(8, -14);
+            ctx.lineTo(14, 12);
+            ctx.closePath();
+            ctx.fill();
+            // Head & Hat
+            ctx.fillStyle = '#fde68a';
+            ctx.beginPath();
+            ctx.arc(0, -19, 7.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#1e3a8a';
+            ctx.beginPath();
+            ctx.moveTo(-14, -22);
+            ctx.lineTo(0, -40);
+            ctx.lineTo(14, -22);
+            ctx.closePath();
+            ctx.fill();
+            // Glowing Staff Orb
+            const orbY = -12 + Math.sin(elapsedTime * 5) * 3;
+            ctx.fillStyle = '#38bdf8';
+            ctx.shadowColor = '#38bdf8';
+            ctx.shadowBlur = 12;
+            ctx.beginPath();
+            ctx.arc(15, orbY, 5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // 5. SHOCKWAVES
+            for (const sw of shockwaves) {
+                ctx.save();
+                ctx.strokeStyle = sw.color;
+                ctx.globalAlpha = Math.max(0, sw.life * 2);
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.arc(cx, cy, sw.radius, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 6. ENEMIES
+            for (const e of enemies) {
+                const ex = e.x + shakeX, ey = e.y + shakeY;
+                const inRange = Math.hypot(e.x - width / 2, e.y - height / 2) <= hero.attackRange + e.radius;
+
+                // Locked Target Reticle
+                if (lockedTarget === e) {
+                    ctx.save();
+                    ctx.strokeStyle = '#f59e0b';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(ex, ey, e.radius + 7 + Math.sin(elapsedTime * 10) * 2, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // Enemy Body
+                ctx.save();
+                ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : (e.type === 'boss' ? '#dc2626' : (e.type === 'golem' ? '#64748b' : (e.type === 'hound' ? '#a855f7' : '#22c55e')));
+                ctx.beginPath();
+                ctx.arc(ex, ey, e.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Highlight border if inside attack range
+                if (inRange) {
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                }
+
+                // Eyes looking toward center
+                const ang = Math.atan2(cy - ey, cx - ex);
+                ctx.fillStyle = '#fef08a';
+                ctx.beginPath();
+                ctx.arc(ex + Math.cos(ang - 0.35) * (e.radius * 0.55), ey + Math.sin(ang - 0.35) * (e.radius * 0.55), 2.5, 0, Math.PI * 2);
+                ctx.arc(ex + Math.cos(ang + 0.35) * (e.radius * 0.55), ey + Math.sin(ang + 0.35) * (e.radius * 0.55), 2.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+
+                // HP Bar for damaged or boss enemies
+                if (e.hp < e.maxHp || e.isBoss) {
+                    const bw = e.isBoss ? 54 : 26;
+                    ctx.fillStyle = 'rgba(0,0,0,0.75)';
+                    ctx.fillRect(ex - bw / 2, ey - e.radius - 10, bw, 4);
+                    ctx.fillStyle = e.isBoss ? '#f59e0b' : '#ef4444';
+                    ctx.fillRect(ex - bw / 2, ey - e.radius - 10, bw * Math.max(0, e.hp / e.maxHp), 4);
+                }
+            }
+
+            // 7. PROJECTILES (ARCANE BOLTS)
+            for (const p of projectiles) {
+                ctx.save();
+                ctx.fillStyle = '#e0f2fe';
+                ctx.shadowColor = '#38bdf8';
+                ctx.shadowBlur = 10;
+                ctx.beginPath();
+                ctx.arc(p.x + shakeX, p.y + shakeY, 5.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // 8. CHAIN LIGHTNING
+            for (const bolt of lightningBolts) {
+                ctx.save();
+                ctx.strokeStyle = '#7dd3fc';
+                ctx.shadowColor = '#0284c7';
+                ctx.shadowBlur = 14;
+                ctx.lineWidth = 3;
+                const midX = (bolt.x1 + bolt.x2) / 2 + (Math.random() - 0.5) * 35;
+                const midY = (bolt.y1 + bolt.y2) / 2 + (Math.random() - 0.5) * 35;
+                ctx.beginPath();
+                ctx.moveTo(bolt.x1 + shakeX, bolt.y1 + shakeY);
+                ctx.lineTo(midX + shakeX, midY + shakeY);
+                ctx.lineTo(bolt.x2 + shakeX, bolt.y2 + shakeY);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 9. PARTICLES & FLOATING TEXT
+            for (const pt of particles) {
+                ctx.fillStyle = pt.color;
+                ctx.globalAlpha = Math.max(0, pt.life * 2);
+                ctx.fillRect(pt.x + shakeX - pt.size / 2, pt.y + shakeY - pt.size / 2, pt.size, pt.size);
+            }
+            ctx.globalAlpha = 1;
+
+            ctx.font = 'bold 14px Kanit, sans-serif';
+            ctx.textAlign = 'center';
+            for (const ft of floatingTexts) {
+                ctx.fillStyle = 'rgba(0,0,0,0.8)';
+                ctx.fillText(ft.text, ft.x + shakeX + 1, ft.y + shakeY + 1);
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x + shakeX, ft.y + shakeY);
+            }
+        }
+
+        // --- 9. HUD & FLOW ---
+        function formatTime(sec) {
+            return `${Math.floor(sec / 60).toString().padStart(2, '0')}:${Math.floor(sec % 60).toString().padStart(2, '0')}`;
+        }
+
+        function updateHUD() {
+            document.getElementById('xpBarFill').style.width = `${Math.min(100, (hero.xp / hero.nextXp) * 100)}%`;
+            document.getElementById('levelDisplay').textContent = `LV. ${hero.level}`;
+            document.getElementById('xpText').textContent = `${Math.floor(hero.xp)} / ${hero.nextXp} MANA`;
+
+            document.getElementById('hpBarFill').style.width = `${Math.max(0, (hero.hp / hero.maxHp) * 100)}%`;
+            document.getElementById('hpText').textContent = `${Math.ceil(hero.hp)} / ${hero.maxHp}`;
+
+            document.getElementById('waveDisplay').textContent = wave;
+            document.getElementById('timerDisplay').textContent = formatTime(elapsedTime);
+            document.getElementById('killDisplay').textContent = kills;
+
+            const novaBtn = document.getElementById('novaBtn');
+            const novaText = document.getElementById('novaCdText');
+            if (hero.novaCooldown > 0) {
+                novaBtn.classList.add('opacity-60');
+                novaText.textContent = `${hero.novaCooldown.toFixed(1)}s`;
+            } else {
+                novaBtn.classList.remove('opacity-60');
+                novaText.textContent = 'พร้อม!';
+            }
+        }
+
+        function updateSkillBadges() {
+            const box = document.getElementById('skillBadges');
+            box.innerHTML = '';
+            Object.entries(hero.skills).forEach(([key, data]) => {
+                if (data.level > 0) {
+                    const b = document.createElement('span');
+                    b.className = 'bg-slate-800 border border-cyan-700/60 px-1.5 py-0.5 rounded text-[10px] font-bold text-cyan-300';
+                    b.textContent = `${UPGRADES[key].icon}${data.level}`;
+                    box.appendChild(b);
+                }
+            });
+        }
+
+        function startGame() {
+            sound.init();
+            resetGame();
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('gameOverModal').classList.add('hidden');
+            document.getElementById('pauseModal').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            gameState = STATES.PLAYING;
+            lastTime = performance.now();
+        }
+
+        function triggerGameOver() {
+            gameState = STATES.GAME_OVER;
+            document.getElementById('finalWave').textContent = `WAVE ${wave}`;
+            document.getElementById('finalTime').textContent = formatTime(elapsedTime);
+            document.getElementById('finalKills').textContent = kills;
+            document.getElementById('gameOverModal').classList.remove('hidden');
+        }
+
+        document.getElementById('startBtn').addEventListener('click', startGame);
+        document.getElementById('playAgainBtn').addEventListener('click', startGame);
+        document.getElementById('pauseBtn').addEventListener('click', () => {
+            if (gameState === STATES.PLAYING) {
+                gameState = STATES.PAUSED;
+                document.getElementById('pauseModal').classList.remove('hidden');
+            }
+        });
+        document.getElementById('resumeBtn').addEventListener('click', () => {
+            if (gameState === STATES.PAUSED) {
+                document.getElementById('pauseModal').classList.add('hidden');
+                gameState = STATES.PLAYING;
+                lastTime = performance.now();
+            }
+        });
+        document.getElementById('restartFromPauseBtn').addEventListener('click', startGame);
+        document.getElementById('muteBtn').addEventListener('click', (e) => {
+            sound.init();
+            e.currentTarget.textContent = sound.toggleMute() ? '🔇' : '🔊';
+        });
+
+        function gameLoop(timestamp) {
+            const dt = Math.min((timestamp - lastTime) / 1000, 0.1);
+            lastTime = timestamp;
+            if (gameState === STATES.PLAYING) {
+                update(dt);
+                draw();
+            } else if (gameState === STATES.START) {
+                // Preview background rings on start screen
+                if (!hero.attackRange) resetGame();
+                elapsedTime += dt;
+                draw();
+            }
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function () {
+            resetGame();
+            lastTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
