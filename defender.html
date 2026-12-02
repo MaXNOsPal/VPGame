@@ -634,8 +634,9 @@
                     for (const e of enemies) {
                         const dx = e.x - cx, dy = e.y - cy, d = Math.hypot(dx, dy);
                         if (!e.dead && d <= barrierRange + e.radius && d > 0) {
-                            e.knockbackX = (dx / d) * (95 + barrier.level * 12);
-                            e.knockbackY = (dy / d) * (95 + barrier.level * 12);
+                            const knockbackMult = e.isBoss ? 0.2 : 1.0;
+                            e.knockbackX = (dx / d) * (95 + barrier.level * 12)* knockbackMult;
+                            e.knockbackY = (dy / d) * (95 + barrier.level * 12)* knockbackMult;
                             damageEnemy(e, dmg);
                         }
                     }
