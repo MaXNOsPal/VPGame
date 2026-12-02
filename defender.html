@@ -315,7 +315,13 @@
                 icon: '⚡',
                 name: 'สายฟ้าพิทักษ์ (Storm Spire)',
                 maxLevel: 8,
-                desc: (lvl) => lvl === 0 ? 'ปล่อยสายฟ้าช็อตศัตรูในวงเวทแบบสุ่มทุกๆ 2.2 วินาที' : `เพิ่มจำนวนสายฟ้าช็อตและพลังทำลาย (Lv.${lvl + 1})`
+                desc: (lvl) => {
+                    const next = lvl + 1;
+                    const chains = 1 + Math.floor(next / 2); // ชิ่งต่อเนื่องได้ 1 - 5 ครั้งตามเลเวล
+                    return lvl === 0
+                        ? `ปล่อยสายฟ้าช็อตศัตรูในวงเวทและชิ่งต่อเนื่องได้ ${chains} ครั้ง`
+                        : `เพิ่มสายฟ้าชิ่งต่อเนื่องเป็น ${chains} ครั้ง และเพิ่มพลังทำลาย (Lv.${next})`;
+                }
             },
             citadelHp: {
                 id: 'citadelHp',
@@ -645,25 +651,61 @@
 
             // Skill 3: Chain Lightning Spire
             const storm = hero.skills.chainLightning;
-            if (storm.level > 0) {
-                storm.timer -= dt;
-                const cd = Math.max(1.0, 2.2 - (storm.level - 1) * 0.15);
-                if (storm.timer <= 0) {
-                    const inRange = enemies.filter((e) => !e.dead && Math.hypot(e.x - cx, e.y - cy) <= hero.attackRange);
-                    if (inRange.length > 0) {
-                        storm.timer = cd;
-                        sound.playLightning();
-                        const strikes = 1 + Math.floor(storm.level / 2);
-                        const dmg = 28 + (storm.level - 1) * 12;
-                        for (let s = 0; s < strikes; s++) {
-                            const t = inRange[Math.floor(Math.random() * inRange.length)];
-                            lightningBolts.push({ x1: cx, y1: cy - 20, x2: t.x, y2: t.y, life: 0.25 });
-                            damageEnemy(t, dmg);
-                            spawnParticles(t.x, t.y, '#38bdf8', 8);
+                if (storm.level > 0) {
+                    storm.timer -= dt;
+                    const cd = Math.max(1.0, 2.2 - (storm.level - 1) * 0.15);
+                    if (storm.timer <= 0) {
+                        const inRange = enemies.filter((e) => !e.dead && Math.hypot(e.x - cx, e.y - cy) <= hero.attackRange);
+                        if (inRange.length > 0) {
+                            storm.timer = cd;
+                            sound.playLightning();
+                
+                            const maxChains = 2 + Math.floor(storm.level / 2); // จำนวนเป้าหมายรวมที่สายฟ้าชิ่งผ่าน (Lv.1=2 ตัว, Lv.2=3 ตัว...)
+                            const chainRange = 175; // ระยะสูงสุดที่สายฟ้าจะกระโดดชิ่งไปตัวถัดไป
+                            const baseDmg = 28 + (storm.level - 1) * 12;
+                
+                            // เริ่มต้นที่ตัวละครตรงกลาง -> พุ่งไปหาเป้าหมายแรก (ให้สิทธิ์ตัวที่ล็อกเป้าก่อน)
+                            let prevX = cx;
+                            let prevY = cy - 20;
+                            let currentTarget = inRange.includes(lockedTarget)
+                                ? lockedTarget
+                                : inRange[Math.floor(Math.random() * inRange.length)];
+                
+                            const hitEnemies = new Set();
+                
+                            for (let step = 0; step < maxChains; step++) {
+                                if (!currentTarget) break;
+                
+                                hitEnemies.add(currentTarget);
+                                // วาดเส้นสายฟ้าจากจุดก่อนหน้าไปยังเป้าหมายนี้
+                                lightningBolts.push({ x1: prevX, y1: prevY, x2: currentTarget.x, y2: currentTarget.y, life: 0.28 });
+                
+                                // ดาเมจลดลงเล็กน้อย 12% ต่อการชิ่งแต่ละครั้ง (หรือเอา * Math.pow ออกถ้าอยากให้แรงเท่าเดิมทุกตัว)
+                                const stepDmg = baseDmg * Math.pow(0.88, step);
+                                damageEnemy(currentTarget, stepDmg);
+                                spawnParticles(currentTarget.x, currentTarget.y, '#38bdf8', 7);
+                
+                                // เตรียมจุดเริ่มต้นสำหรับชิ่งครั้งถัดไป
+                                prevX = currentTarget.x;
+                                prevY = currentTarget.y;
+                
+                                // ค้นหาศัตรูที่อยู่ใกล้เป้าหมายปัจจุบันมากที่สุดและยังไม่โดนช็อต
+                                let nextTarget = null;
+                                let bestDist = chainRange;
+                                for (const candidate of enemies) {
+                                    if (!candidate.dead && !hitEnemies.has(candidate)) {
+                                        const d = Math.hypot(candidate.x - prevX, candidate.y - prevY);
+                                        if (d < bestDist) {
+                                            bestDist = d;
+                                            nextTarget = candidate;
+                                        }
+                                    }
+                                }
+                                currentTarget = nextTarget;
+                            }
                         }
                     }
                 }
-            }
 
             // Update Projectiles
             for (let i = projectiles.length - 1; i >= 0; i--) {
