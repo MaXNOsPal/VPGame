@@ -223,10 +223,10 @@
         let targetCameraY = 0;
         let lastTime = 0;
 
-        const BLOCK_HEIGHT = 28;
-        const DEPTH_OFFSET_X = 24;
-        const DEPTH_OFFSET_Y = 14;
-        const PERFECT_TOLERANCE = 6;
+        // True 3D Isometric Projection Settings
+        const BLOCK_HEIGHT = 42;
+        const ISO_RATIO = 0.52; // มุมเอียงของแกน X/Z ในมุมมอง Isometric
+        const PERFECT_TOLERANCE = 7;
 
         document.getElementById('bestScoreTop').textContent = bestScore;
 
@@ -245,7 +245,7 @@
         }
 
         function getInitialBlockWidth() {
-            return Math.min(240, Math.max(150, width * 0.42));
+            return Math.min(185, Math.max(125, width * 0.32));
         }
 
         function resetGame() {
@@ -259,16 +259,17 @@
             floatingTexts = [];
             initClouds();
 
-            const initW = getInitialBlockWidth();
-            const startX = (width - initW) / 2;
-            const baseY = height * 0.72;
+            const initSize = getInitialBlockWidth();
+            const baseY = height * 0.68;
 
-            // Foundation Block
+            // Foundation Block (ใช้พิกัดกึ่งกลาง 3D: x = แกนซ้าย-ขวา, z = แกนลึกหน้า-หลัง)
             blocks.push({
-                x: startX,
+                x: 0,
+                z: 0,
+                w: initSize,
+                d: initSize,
                 y: baseY,
-                w: initW,
-                h: BLOCK_HEIGHT * 2.5,
+                h: BLOCK_HEIGHT * 3.2,
                 hue: baseHue,
                 isBase: true
             });
@@ -282,23 +283,24 @@
         function spawnNextBlock() {
             const topBlock = blocks[blocks.length - 1];
             const nextY = topBlock.y - BLOCK_HEIGHT;
-            const hue = (baseHue + blocks.length * 7) % 360;
-            const fromLeft = blocks.length % 2 === 1;
-            const swingMargin = Math.min(180, width * 0.35);
-
-            // Speed increases smoothly with height
-            const speed = Math.min(540, 210 + score * 5.5);
+            const hue = (baseHue + blocks.length * 8) % 360;
+            const moveAxis = blocks.length % 2 === 1 ? 'x' : 'z'; // สลับแกนวิ่งซ้าย-ขวาตามมุม 3D
+            const swingRange = Math.min(210, Math.max(150, width * 0.34));
+            const speed = Math.min(480, 195 + score * 5.2);
 
             activeBlock = {
-                x: fromLeft ? topBlock.x - swingMargin : topBlock.x + swingMargin,
-                y: nextY,
+                x: moveAxis === 'x' ? topBlock.x - swingRange : topBlock.x,
+                z: moveAxis === 'z' ? topBlock.z - swingRange : topBlock.z,
                 w: topBlock.w,
+                d: topBlock.d,
+                y: nextY,
                 h: BLOCK_HEIGHT,
                 hue: hue,
-                dir: fromLeft ? 1 : -1,
+                axis: moveAxis,
+                dir: 1,
                 speed: speed,
-                minX: Math.max(20, topBlock.x - swingMargin),
-                maxX: Math.min(width - topBlock.w - 20, topBlock.x + swingMargin)
+                minPos: (moveAxis === 'x' ? topBlock.x : topBlock.z) - swingRange,
+                maxPos: (moveAxis === 'x' ? topBlock.x : topBlock.z) + swingRange
             };
         }
 
@@ -307,22 +309,28 @@
 
             const prev = blocks[blocks.length - 1];
             const curr = activeBlock;
-            const diff = curr.x - prev.x;
+            const axis = curr.axis;
+            const sizeKey = axis === 'x' ? 'w' : 'd';
+
+            const diff = curr[axis] - prev[axis];
             const absDiff = Math.abs(diff);
 
             // 1. Check complete miss
-            if (absDiff >= prev.w) {
+            if (absDiff >= prev[sizeKey]) {
                 sound.playMiss();
                 fallingPieces.push({
                     x: curr.x,
-                    y: curr.y,
+                    z: curr.z,
                     w: curr.w,
+                    d: curr.d,
+                    y: curr.y,
                     h: curr.h,
                     hue: curr.hue,
                     vy: 0,
-                    vx: curr.dir * 80,
+                    vAxis: curr.dir * 95,
+                    axis: axis,
                     rot: 0,
-                    vRot: curr.dir * 2.2
+                    vRot: curr.dir * 2.4
                 });
                 activeBlock = null;
                 triggerGameOver();
@@ -331,72 +339,76 @@
 
             // 2. Check Perfect Snap
             if (absDiff <= PERFECT_TOLERANCE) {
-                curr.x = prev.x;
+                curr[axis] = prev[axis];
                 combo++;
                 if (combo > maxCombo) maxCombo = combo;
                 sound.playPlace(combo);
 
-                // Every 5 consecutive perfects, expand block width slightly!
+                // Every 5 consecutive perfects, expand block size in 3D!
                 if (combo >= 5 && combo % 5 === 0) {
-                    const maxW = getInitialBlockWidth();
-                    if (curr.w < maxW) {
-                        const grow = Math.min(26, maxW - curr.w);
-                        curr.w += grow;
-                        curr.x -= grow / 2;
+                    const maxS = getInitialBlockWidth();
+                    if (curr.w < maxS || curr.d < maxS) {
+                        const growW = Math.min(22, maxS - curr.w);
+                        const growD = Math.min(22, maxS - curr.d);
+                        curr.w += growW;
+                        curr.d += growD;
                         sound.playExpand();
-                        spawnFloatingText(curr.x + curr.w / 2, curr.y - 24, '✨ ขยายตึกกว้างขึ้น!', '#fde047');
+                        const sp = isoToScreen(curr.x, curr.z, curr.y);
+                        spawnFloatingText(sp.x, sp.y - 36, '✨ ขยายฐานตึกกว้างขึ้น!', '#fde047');
                     }
                 } else {
-                    spawnFloatingText(curr.x + curr.w / 2, curr.y - 18, combo > 1 ? `PERFECT x${combo}!` : 'PERFECT!', '#fef08a');
+                    const sp = isoToScreen(curr.x, curr.z, curr.y);
+                    spawnFloatingText(sp.x, sp.y - 28, combo > 1 ? `PERFECT x${combo}!` : 'PERFECT!', '#fef08a');
                 }
 
                 ripples.push({
                     x: curr.x,
-                    y: curr.y,
+                    z: curr.z,
                     w: curr.w,
+                    d: curr.d,
+                    y: curr.y,
                     life: 0.45
                 });
             } else {
-                // 3. Slice overhanging piece
+                // 3. Slice overhanging piece in 3D
                 combo = 0;
                 sound.playPlace(0);
 
-                const overlapW = prev.w - absDiff;
-                let cutX, cutW, sliceDir;
+                const overlapSize = prev[sizeKey] - absDiff;
+                const sliceDir = diff > 0 ? 1 : -1;
 
-                if (diff > 0) {
-                    // Overhung on the right
-                    cutX = prev.x + prev.w;
-                    cutW = diff;
-                    curr.w = overlapW;
-                    sliceDir = 1;
-                } else {
-                    // Overhung on the left
-                    cutX = curr.x;
-                    cutW = absDiff;
-                    curr.x = prev.x;
-                    curr.w = overlapW;
-                    sliceDir = -1;
-                }
+                // New center of remaining block
+                curr[axis] = prev[axis] + diff / 2;
+                curr[sizeKey] = overlapSize;
 
-                fallingPieces.push({
-                    x: cutX,
+                // Sliced piece center & dimensions
+                const cutPiece = {
+                    x: curr.x,
+                    z: curr.z,
+                    w: curr.w,
+                    d: curr.d,
                     y: curr.y,
-                    w: cutW,
                     h: curr.h,
                     hue: curr.hue,
                     vy: 0,
-                    vx: sliceDir * 65,
+                    vAxis: sliceDir * 75,
+                    axis: axis,
                     rot: 0,
-                    vRot: sliceDir * 2.6
-                });
+                    vRot: sliceDir * 2.8
+                };
+                cutPiece[sizeKey] = absDiff;
+                cutPiece[axis] = prev[axis] + sliceDir * (prev[sizeKey] / 2);
+
+                fallingPieces.push(cutPiece);
             }
 
             // Commit placed block
             blocks.push({
                 x: curr.x,
-                y: curr.y,
+                z: curr.z,
                 w: curr.w,
+                d: curr.d,
+                y: curr.y,
                 h: curr.h,
                 hue: curr.hue
             });
@@ -407,7 +419,6 @@
                 localStorage.setItem('skyline_best_score', bestScore.toString());
             }
 
-            // Smoothly raise camera once tower climbs above middle screen
             if (blocks.length > 5) {
                 targetCameraY = (blocks.length - 5) * BLOCK_HEIGHT;
             }
@@ -417,39 +428,39 @@
         }
 
         function spawnFloatingText(x, y, text, color) {
-            floatingTexts.push({ x, y, text, color, life: 0.75 });
+            floatingTexts.push({
+                x: x,
+                y: y - cameraY,
+                text: text,
+                color: color,
+                life: 0.9
+            });
         }
 
-        // --- 3. INPUT CONTROLS ---
-        function handleAction(e) {
-            if (e && e.target && e.target.closest('button, a')) return;
+        // Input Handlers (Click, Touch, Spacebar, Enter)
+        function handleDropInput(e) {
+            if (e && e.target && (e.target.tagName === 'BUTTON' || e.target.tagName === 'A')) return;
             if (gameState === STATES.PLAYING) {
                 placeBlock();
             }
         }
 
-        canvas.addEventListener('mousedown', handleAction);
+        canvas.addEventListener('mousedown', handleDropInput);
         canvas.addEventListener('touchstart', (e) => {
-            if (gameState === STATES.PLAYING) {
-                e.preventDefault();
-                placeBlock();
-            }
+            e.preventDefault();
+            handleDropInput(e);
         }, { passive: false });
 
         window.addEventListener('keydown', (e) => {
-            if (e.code === 'Space' || e.code === 'ArrowDown' || e.code === 'Enter') {
+            if (e.code === 'Space' || e.code === 'Enter') {
                 if (gameState === STATES.PLAYING) {
                     e.preventDefault();
                     placeBlock();
-                } else if (gameState === STATES.START) {
-                    startGame();
-                } else if (gameState === STATES.GAME_OVER) {
-                    startGame();
                 }
             }
         });
 
-        // --- 4. UPDATE & RENDER ---
+        // --- 4. UPDATE & 3D ISOMETRIC RENDERING ---
         function update(dt) {
             // Smooth camera follow
             cameraY += (targetCameraY - cameraY) * Math.min(1, dt * 7);
@@ -457,17 +468,18 @@
             // Drift clouds
             for (const c of clouds) {
                 c.x += c.speed * dt;
-                if (c.x - c.w > width) c.x = -c.w;
+                if (c.x > width + 60) c.x = -c.w - 40;
             }
 
-            // Move swinging block
+            // Move swinging block along 3D Isometric axis
             if (gameState === STATES.PLAYING && activeBlock) {
-                activeBlock.x += activeBlock.dir * activeBlock.speed * dt;
-                if (activeBlock.x >= activeBlock.maxX) {
-                    activeBlock.x = activeBlock.maxX;
+                const axis = activeBlock.axis;
+                activeBlock[axis] += activeBlock.dir * activeBlock.speed * dt;
+                if (activeBlock[axis] >= activeBlock.maxPos) {
+                    activeBlock[axis] = activeBlock.maxPos;
                     activeBlock.dir = -1;
-                } else if (activeBlock.x <= activeBlock.minX) {
-                    activeBlock.x = activeBlock.minX;
+                } else if (activeBlock[axis] <= activeBlock.minPos) {
+                    activeBlock[axis] = activeBlock.minPos;
                     activeBlock.dir = 1;
                 }
             }
@@ -477,9 +489,9 @@
                 const fp = fallingPieces[i];
                 fp.vy += 980 * dt;
                 fp.y += fp.vy * dt;
-                fp.x += fp.vx * dt;
+                fp[fp.axis] += fp.vAxis * dt;
                 fp.rot += fp.vRot * dt;
-                if (fp.y + cameraY > height + 200) {
+                if (fp.y + cameraY > height + 240) {
                     fallingPieces.splice(i, 1);
                 }
             }
@@ -498,50 +510,118 @@
             }
         }
 
-        // Draw a 2.5D extruded block (Front face, Top roof face, Right side face, and Windows)
-        function drawBlock25D(x, screenY, w, h, hue, isBase = false) {
-            const dx = DEPTH_OFFSET_X;
-            const dy = DEPTH_OFFSET_Y;
+        // Convert 3D (x, z, y) coordinates to 2D Screen Isometric coordinates
+        function isoToScreen(x, z, y) {
+            return {
+                x: width / 2 + (x - z) * 0.86,
+                y: y + (x + z) * ISO_RATIO
+            };
+        }
 
-            // 1. Top Roof Face
-            ctx.fillStyle = `hsl(${hue}, 78%, 68%)`;
+        // Draw a True 3D Isometric Prism (Top Diamond Face, Left Lit Face, Right Shaded Face, Windows & Edges)
+        function drawBlock3D(x, z, screenY, w, d, h, hue, isBase = false) {
+            const hw = w / 2;
+            const hd = d / 2;
+
+            // 4 Top Corners in Isometric Space
+            const pBack  = isoToScreen(x - hw, z - hd, screenY); // มุมบนสุด
+            const pRight = isoToScreen(x + hw, z - hd, screenY); // มุมขวา
+            const pFront = isoToScreen(x + hw, z + hd, screenY); // มุมหน้าสุด (ล่างของเพชร)
+            const pLeft  = isoToScreen(x - hw, z + hd, screenY); // มุมซ้าย
+
+            // 1. Top Roof Diamond Face (สว่างที่สุด รับแสงจากด้านบน)
+            const topGrad = ctx.createLinearGradient(pBack.x, pBack.y, pFront.x, pFront.y);
+            topGrad.addColorStop(0, `hsl(${hue}, 82%, 74%)`);
+            topGrad.addColorStop(1, `hsl(${hue}, 78%, 62%)`);
+            ctx.fillStyle = topGrad;
             ctx.beginPath();
-            ctx.moveTo(x, screenY);
-            ctx.lineTo(x + dx, screenY - dy);
-            ctx.lineTo(x + w + dx, screenY - dy);
-            ctx.lineTo(x + w, screenY);
+            ctx.moveTo(pBack.x, pBack.y);
+            ctx.lineTo(pRight.x, pRight.y);
+            ctx.lineTo(pFront.x, pFront.y);
+            ctx.lineTo(pLeft.x, pLeft.y);
             ctx.closePath();
             ctx.fill();
 
-            // 2. Right Side Face (Shaded)
-            ctx.fillStyle = `hsl(${hue}, 68%, 36%)`;
+            // 2. Left Front Face (แสงปานกลาง)
+            const leftGrad = ctx.createLinearGradient(pLeft.x, pLeft.y, pFront.x, pFront.y + h);
+            leftGrad.addColorStop(0, `hsl(${hue}, 74%, 53%)`);
+            leftGrad.addColorStop(1, `hsl(${hue}, 70%, 42%)`);
+            ctx.fillStyle = leftGrad;
             ctx.beginPath();
-            ctx.moveTo(x + w, screenY);
-            ctx.lineTo(x + w + dx, screenY - dy);
-            ctx.lineTo(x + w + dx, screenY + h - dy);
-            ctx.lineTo(x + w, screenY + h);
+            ctx.moveTo(pLeft.x, pLeft.y);
+            ctx.lineTo(pFront.x, pFront.y);
+            ctx.lineTo(pFront.x, pFront.y + h);
+            ctx.lineTo(pLeft.x, pLeft.y + h);
             ctx.closePath();
             ctx.fill();
 
-            // 3. Front Main Face
-            ctx.fillStyle = `hsl(${hue}, 74%, 52%)`;
-            ctx.fillRect(x, screenY, w, h);
+            // 3. Right Front Face (เงามืดด้านขวา สร้างมิติ 3D ชัดเจน)
+            const rightGrad = ctx.createLinearGradient(pFront.x, pFront.y, pRight.x, pRight.y + h);
+            rightGrad.addColorStop(0, `hsl(${hue}, 68%, 35%)`);
+            rightGrad.addColorStop(1, `hsl(${hue}, 64%, 25%)`);
+            ctx.fillStyle = rightGrad;
+            ctx.beginPath();
+            ctx.moveTo(pFront.x, pFront.y);
+            ctx.lineTo(pRight.x, pRight.y);
+            ctx.lineTo(pRight.x, pRight.y + h);
+            ctx.lineTo(pFront.x, pFront.y + h);
+            ctx.closePath();
+            ctx.fill();
 
-            // Subtle top highlight edge
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-            ctx.fillRect(x, screenY, w, 2);
+            // 4. Crisp 3D Bevel Edge Highlights (เส้นขอบสะท้อนแสงตรงสันตึก)
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+            ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            ctx.moveTo(pLeft.x, pLeft.y);
+            ctx.lineTo(pFront.x, pFront.y);
+            ctx.lineTo(pRight.x, pRight.y);
+            ctx.moveTo(pFront.x, pFront.y);
+            ctx.lineTo(pFront.x, pFront.y + h);
+            ctx.stroke();
 
-            // Architectural lit windows on front face
-            if (w > 26) {
-                ctx.fillStyle = 'rgba(254, 249, 195, 0.45)';
-                const winW = 6;
-                const winH = isBase ? 10 : 8;
-                const gap = 14;
-                const rows = isBase ? 3 : 1;
+            // 5. Isometric Perspective Windows on Both Faces
+            const rows = isBase ? 3 : 1;
+            const winH = isBase ? 8 : 6;
+            const winStep = 16;
+
+            // หน้าต่างฝั่งซ้าย
+            if (d > 26) {
+                ctx.fillStyle = 'rgba(254, 249, 195, 0.42)';
+                const countL = Math.floor((d - 16) / winStep);
                 for (let r = 0; r < rows; r++) {
-                    const wy = screenY + 9 + r * 18;
-                    for (let wx = x + 10; wx < x + w - 12; wx += gap) {
-                        ctx.fillRect(wx, wy, winW, winH);
+                    const yOff = 7 + r * 20;
+                    for (let c = 0; c < countL; c++) {
+                        const t = (c + 0.65) / (countL + 0.3);
+                        const wx = pLeft.x + (pFront.x - pLeft.x) * t;
+                        const wy = pLeft.y + (pFront.y - pLeft.y) * t + yOff;
+                        ctx.beginPath();
+                        ctx.moveTo(wx - 3, wy - 1.5);
+                        ctx.lineTo(wx + 3, wy + 1.5);
+                        ctx.lineTo(wx + 3, wy + 1.5 + winH);
+                        ctx.lineTo(wx - 3, wy - 1.5 + winH);
+                        ctx.closePath();
+                        ctx.fill();
+                    }
+                }
+            }
+
+            // หน้าต่างฝั่งขวา (แสงสลัวกว่าตามเงา)
+            if (w > 26) {
+                ctx.fillStyle = 'rgba(254, 240, 138, 0.25)';
+                const countR = Math.floor((w - 16) / winStep);
+                for (let r = 0; r < rows; r++) {
+                    const yOff = 7 + r * 20;
+                    for (let c = 0; c < countR; c++) {
+                        const t = (c + 0.65) / (countR + 0.3);
+                        const wx = pFront.x + (pRight.x - pFront.x) * t;
+                        const wy = pFront.y + (pRight.y - pFront.y) * t + yOff;
+                        ctx.beginPath();
+                        ctx.moveTo(wx - 3, wy + 1.5);
+                        ctx.lineTo(wx + 3, wy - 1.5);
+                        ctx.lineTo(wx + 3, wy - 1.5 + winH);
+                        ctx.lineTo(wx - 3, wy + 1.5 + winH);
+                        ctx.closePath();
+                        ctx.fill();
                     }
                 }
             }
@@ -579,38 +659,75 @@
                 }
             }
 
-            // Draw Stacked Blocks
+            // Draw Stacked Blocks (from bottom to top so upper layers overlap naturally)
             for (let i = 0; i < blocks.length; i++) {
                 const b = blocks[i];
                 const sy = b.y + cameraY;
-                if (sy < height + 100 && sy + b.h > -100) {
-                    drawBlock25D(b.x, sy, b.w, b.h, b.hue, b.isBase);
+                if (sy < height + 160 && sy + b.h > -160) {
+                    drawBlock3D(b.x, b.z, sy, b.w, b.d, b.h, b.hue, b.isBase);
                 }
+            }
+
+            // Draw Drop Shadow on top of the tower beneath Active Block
+            if (activeBlock && blocks.length > 0) {
+                const topB = blocks[blocks.length - 1];
+                const shadowY = topB.y + cameraY;
+                const hw = activeBlock.w / 2, hd = activeBlock.d / 2;
+                const sBack = isoToScreen(activeBlock.x - hw, activeBlock.z - hd, shadowY);
+                const sRight = isoToScreen(activeBlock.x + hw, activeBlock.z - hd, shadowY);
+                const sFront = isoToScreen(activeBlock.x + hw, activeBlock.z + hd, shadowY);
+                const sLeft = isoToScreen(activeBlock.x - hw, activeBlock.z + hd, shadowY);
+
+                ctx.save();
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+                ctx.beginPath();
+                ctx.moveTo(sBack.x, sBack.y);
+                ctx.lineTo(sRight.x, sRight.y);
+                ctx.lineTo(sFront.x, sFront.y);
+                ctx.lineTo(sLeft.x, sLeft.y);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
             }
 
             // Draw Active Swinging Block
             if (activeBlock) {
-                drawBlock25D(activeBlock.x, activeBlock.y + cameraY, activeBlock.w, activeBlock.h, activeBlock.hue);
+                drawBlock3D(activeBlock.x, activeBlock.z, activeBlock.y + cameraY, activeBlock.w, activeBlock.d, activeBlock.h, activeBlock.hue);
             }
 
             // Draw Falling Sliced Pieces
             for (const fp of fallingPieces) {
                 ctx.save();
                 const sy = fp.y + cameraY;
-                ctx.translate(fp.x + fp.w / 2, sy + fp.h / 2);
+                const centerScreen = isoToScreen(fp.x, fp.z, sy + fp.h / 2);
+                ctx.translate(centerScreen.x, centerScreen.y);
                 ctx.rotate(fp.rot);
-                drawBlock25D(-fp.w / 2, -fp.h / 2, fp.w, fp.h, fp.hue);
+                ctx.translate(-centerScreen.x, -centerScreen.y);
+                drawBlock3D(fp.x, fp.z, sy, fp.w, fp.d, fp.h, fp.hue);
                 ctx.restore();
             }
 
-            // Draw Perfect Glow Ripples
+            // Draw 3D Isometric Perfect Glow Ripples
             for (const r of ripples) {
-                const expand = (0.45 - r.life) * 38;
+                const expand = (0.45 - r.life) * 34;
                 const sy = r.y + cameraY;
+                const hw = (r.w + expand) / 2;
+                const hd = (r.d + expand) / 2;
+                const rBack = isoToScreen(r.x - hw, r.z - hd, sy);
+                const rRight = isoToScreen(r.x + hw, r.z - hd, sy);
+                const rFront = isoToScreen(r.x + hw, r.z + hd, sy);
+                const rLeft = isoToScreen(r.x - hw, r.z + hd, sy);
+
                 ctx.save();
-                ctx.strokeStyle = `rgba(254, 240, 138, ${r.life * 2})`;
+                ctx.strokeStyle = `rgba(254, 240, 138, ${r.life * 2.1})`;
                 ctx.lineWidth = 3;
-                ctx.strokeRect(r.x - expand / 2, sy - expand / 2, r.w + expand, BLOCK_HEIGHT + expand);
+                ctx.beginPath();
+                ctx.moveTo(rBack.x, rBack.y);
+                ctx.lineTo(rRight.x, rRight.y);
+                ctx.lineTo(rFront.x, rFront.y);
+                ctx.lineTo(rLeft.x, rLeft.y);
+                ctx.closePath();
+                ctx.stroke();
                 ctx.restore();
             }
 
