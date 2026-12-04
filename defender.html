@@ -653,7 +653,7 @@
                 barrier.timer -= dt;
                 if (barrier.timer <= 0) {
                     barrier.timer = 0.55;
-                    const barrierRange = hero.innerRadius + 38 + barrier.level * 4;
+                    const barrierRange = hero.innerRadius + 38 + barrier.level * 12;
                     const dmg = 40 + barrier.level * 20;
                     for (const e of enemies) {
                         const d = Math.hypot(e.wx, e.wy);
@@ -1123,7 +1123,7 @@
 
             // 3. INNER FIRE BARRIER ELLIPSE
             if (hero.skills.barrier.level > 0) {
-                const bRadius = hero.innerRadius + 38 + hero.skills.barrier.level * 4;
+                const bRadius = hero.innerRadius + 38 + hero.skills.barrier.level * 12;
                 ctx.save();
                 ctx.strokeStyle = 'rgba(249, 115, 22, 0.5)';
                 ctx.lineWidth = 3;
