@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>ARCANE CITADEL - ยืนหยัดกลางวงเวทป้องกันฐาน</title>
+    <title>ARCANE CITADEL - ยืนหยัดกลางวงเวทป้องกันฐาน V 2.1</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600;700;900&display=swap" rel="stylesheet">
     <style>
@@ -629,8 +629,8 @@
                         return Math.hypot(a.wx, a.wy) - Math.hypot(b.wx, b.wy);
                     });
 
-                    const projectileCount = 1 + Math.floor(bolt.level / 3);
-                    const dmg = 16 + (bolt.level - 1) * 15;
+                    const projectileCount = 2 + Math.floor(bolt.level / 3);
+                    const dmg = 20 + (bolt.level - 1) * 15;
 
                     for (let i = 0; i < projectileCount; i++) {
                         const target = inRangeEnemies[i % inRangeEnemies.length];
@@ -678,8 +678,8 @@
                         storm.timer = cd;
                         sound.playLightning();
 
-                        const maxChains = 2 + Math.floor(storm.level / 1);
-                        const chainRange = 185;
+                        const maxChains = 4 + Math.floor(storm.level / 1);
+                        const chainRange = 400;
                         const baseDmg = 40 + (storm.level - 1) * 20;
 
                         let prevX = 0, prevY = 0, prevZ = 42;
