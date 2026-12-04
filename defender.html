@@ -630,7 +630,7 @@
                     });
 
                     const projectileCount = 1 + Math.floor(bolt.level / 3);
-                    const dmg = 16 + (bolt.level - 1) * 6;
+                    const dmg = 16 + (bolt.level - 1) * 15;
 
                     for (let i = 0; i < projectileCount; i++) {
                         const target = inRangeEnemies[i % inRangeEnemies.length];
@@ -654,7 +654,7 @@
                 if (barrier.timer <= 0) {
                     barrier.timer = 0.55;
                     const barrierRange = hero.innerRadius + 38 + barrier.level * 4;
-                    const dmg = 10 + barrier.level * 6;
+                    const dmg = 40 + barrier.level * 20;
                     for (const e of enemies) {
                         const d = Math.hypot(e.wx, e.wy);
                         if (!e.dead && d <= barrierRange + e.radius && d > 0) {
@@ -678,9 +678,9 @@
                         storm.timer = cd;
                         sound.playLightning();
 
-                        const maxChains = 2 + Math.floor(storm.level / 2);
+                        const maxChains = 2 + Math.floor(storm.level / 1);
                         const chainRange = 185;
-                        const baseDmg = 28 + (storm.level - 1) * 12;
+                        const baseDmg = 40 + (storm.level - 1) * 20;
 
                         let prevX = 0, prevY = 0, prevZ = 42;
                         let currentTarget = inRange.includes(lockedTarget)
